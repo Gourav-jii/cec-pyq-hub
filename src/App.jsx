@@ -27,15 +27,19 @@ export default function App() {
   // User Auth
   const [currentUser, setUser] = useState(getCurrentUser);
 
+  const [activeView, setActiveView] = useState('dashboard'); // 'home' | 'dashboard'
+
   const handleLoginSuccess = (user) => {
     setUser(user);
     setCurrentUser(user);
+    setActiveView('dashboard');
     showToast(`Welcome, ${user.name}! Login successful.`, 'login');
   };
 
   const handleLogout = () => {
     setUser(null);
     setCurrentUser(null);
+    setActiveView('home');
     showToast('Logged out successfully.', 'logout');
   };
 
@@ -286,14 +290,33 @@ export default function App() {
       {/* Header */}
       <Header
         currentUser={currentUser}
+        activeView={activeView}
+        onNavigate={(view) => {
+          setActiveView(view);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
         onOpenAuth={() => setIsAuthOpen(true)}
         onOpenUpload={() => setIsUploadOpen(true)}
         onLogout={handleLogout}
       />
 
       {/* Main Content */}
-      {!currentUser ? (
-        <LandingPage onOpenAuth={() => setIsAuthOpen(true)} />
+      {!currentUser || activeView === 'home' ? (
+        <LandingPage
+          currentUser={currentUser}
+          totalPapers={papers.length}
+          onOpenAuth={() => setIsAuthOpen(true)}
+          onGoToDashboard={() => {
+            setActiveView('dashboard');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onOpenUpload={() => setIsUploadOpen(true)}
+          onSelectBranch={(branchId) => {
+            setSelectedBranch(branchId);
+            setActiveView('dashboard');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
       ) : (
         /* USER IS LOGGED IN: SHOW CLEAN DASHBOARD (NO VIDEO) WITH FILTERS, TABS, PAPERS & UPLOAD */
         <main className="main-container">

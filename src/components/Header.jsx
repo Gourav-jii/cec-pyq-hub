@@ -1,8 +1,10 @@
 import React from 'react';
-import { Upload, LogOut } from 'lucide-react';
+import { Upload, LogOut, Home, BookOpen } from 'lucide-react';
 
 export default function Header({
   currentUser,
+  activeView = 'dashboard',
+  onNavigate,
   onOpenAuth,
   onOpenUpload,
   onLogout,
@@ -11,7 +13,12 @@ export default function Header({
     <header className="site-header">
       <div className="main-container header-inner">
         {/* College Logo & Name */}
-        <div className="brand-section">
+        <div
+          className="brand-section"
+          onClick={() => currentUser && onNavigate && onNavigate('home')}
+          style={{ cursor: currentUser ? 'pointer' : 'default' }}
+          title={currentUser ? 'Go to Home Page' : undefined}
+        >
           <img 
             src="/college-logo.png" 
             alt="Chaibasa Engineering College Logo" 
@@ -25,9 +32,33 @@ export default function Header({
 
         {/* Actions */}
         <div className="header-actions">
+          {/* Home & PYQs Navigation (when logged in) */}
+          {currentUser && onNavigate && (
+            <nav className="header-nav-group" aria-label="Primary navigation">
+              <button
+                type="button"
+                className={`header-nav-btn ${activeView === 'home' ? 'active' : ''}`}
+                onClick={() => onNavigate('home')}
+                title="Home Page"
+              >
+                <Home size={15} />
+                <span className="btn-label-hide-mobile">Home</span>
+              </button>
+              <button
+                type="button"
+                className={`header-nav-btn ${activeView === 'dashboard' ? 'active' : ''}`}
+                onClick={() => onNavigate('dashboard')}
+                title="PYQ Library"
+              >
+                <BookOpen size={15} />
+                <span className="btn-label-hide-mobile">PYQs</span>
+              </button>
+            </nav>
+          )}
+
           {/* Upload Button - only shown when logged in */}
           {currentUser && (
-            <button className="btn btn-primary btn-upload-header" onClick={onOpenUpload}>
+            <button className="btn btn-primary btn-upload-header" onClick={onOpenUpload} title="Upload PYQ">
               <Upload size={16} />
               <span className="btn-label-hide-mobile">Upload PYQ</span>
             </button>

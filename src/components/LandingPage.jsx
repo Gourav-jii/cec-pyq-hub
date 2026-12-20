@@ -19,11 +19,34 @@ import {
   HelpCircle
 } from 'lucide-react';
 
-export default function LandingPage({ onOpenAuth }) {
+export default function LandingPage({
+  currentUser,
+  totalPapers = 0,
+  onOpenAuth,
+  onGoToDashboard,
+  onOpenUpload,
+  onSelectBranch,
+}) {
   const [openFaq, setOpenFaq] = useState(null);
 
   const toggleFaq = (index) => {
     setOpenFaq(openFaq === index ? null : index);
+  };
+
+  const handlePrimaryAction = () => {
+    if (currentUser && onGoToDashboard) {
+      onGoToDashboard();
+    } else if (onOpenAuth) {
+      onOpenAuth();
+    }
+  };
+
+  const handleBranchClick = (branchCode) => {
+    if (currentUser && onSelectBranch) {
+      onSelectBranch(branchCode.toLowerCase());
+    } else if (onOpenAuth) {
+      onOpenAuth();
+    }
   };
 
   const branches = [
@@ -68,21 +91,53 @@ export default function LandingPage({ onOpenAuth }) {
           <div className="video-hero-overlay" />
 
           <div className="video-hero-content">
+            <div className="hero-pill-badge">
+              <GraduationCap size={15} />
+              <span>Chaibasa Engineering College • JUT PYQ Archive</span>
+            </div>
             <h1 className="video-hero-title">Welcome to the CEC PYQ Hub</h1>
             <p className="video-hero-subtitle">
               Upload, explore, and download previous year question papers with ease.
               Built for Chaibasa Engineering College students to prepare for semester exams.
             </p>
-            <button className="btn btn-primary video-hero-btn" onClick={onOpenAuth}>
-              <span>Explore Now</span>
-              <ArrowRight size={18} />
-            </button>
+            <div className="hero-cta-row">
+              <button className="btn btn-primary video-hero-btn" onClick={handlePrimaryAction}>
+                <span>{currentUser ? 'Browse PYQ Library' : 'Explore Now'}</span>
+                <ArrowRight size={18} />
+              </button>
+              {currentUser && onOpenUpload && (
+                <button className="btn video-hero-secondary-btn" onClick={onOpenUpload}>
+                  <UploadCloud size={18} />
+                  <span>Upload Paper</span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </section>
 
       {/* Main Container */}
       <div className="main-container">
+        {/* Live Stats Strip */}
+        <section className="landing-stats-strip">
+          <div className="landing-stat-box">
+            <div className="landing-stat-value">{totalPapers > 0 ? `${totalPapers}+` : 'Live'}</div>
+            <div className="landing-stat-label">Question Papers</div>
+          </div>
+          <div className="landing-stat-box">
+            <div className="landing-stat-value">5 Branches</div>
+            <div className="landing-stat-label">CSE, ECE, EE, ME, CE</div>
+          </div>
+          <div className="landing-stat-box">
+            <div className="landing-stat-value">Sem 1 – 8</div>
+            <div className="landing-stat-label">Internal & External</div>
+          </div>
+          <div className="landing-stat-box">
+            <div className="landing-stat-value">100% Free</div>
+            <div className="landing-stat-label">Instant PDF & Images</div>
+          </div>
+        </section>
+
         {/* 2. Feature Highlights Strip */}
         <section className="features-highlight-grid">
           <div className="feature-card">
@@ -90,7 +145,7 @@ export default function LandingPage({ onOpenAuth }) {
               <BookOpen size={24} />
             </div>
             <h3>JUT Exam Papers</h3>
-            <p>Access authentic past year end-sem and mid-sem question papers across 8 semesters.</p>
+            <p>Access authentic past year External, Internal 1 & Internal 2 question papers across 8 semesters.</p>
           </div>
 
           <div className="feature-card">
@@ -98,23 +153,23 @@ export default function LandingPage({ onOpenAuth }) {
               <Download size={24} />
             </div>
             <h3>Free Instant Download</h3>
-            <p>Download genuine PDF copies directly to your phone or laptop with zero waiting time.</p>
+            <p>View multi-page papers right in your browser or download directly to your phone or laptop.</p>
           </div>
 
           <div className="feature-card">
             <div className="feature-icon" style={{ background: '#fef3c7', color: '#b45309' }}>
               <UploadCloud size={24} />
             </div>
-            <h3>Student-Powered</h3>
-            <p>Upload your past question papers in 1 click and help your batchmates and juniors score high.</p>
+            <h3>PDF & Multi-Image Upload</h3>
+            <p>Upload a single PDF or multiple question paper photos together in 1 click to help juniors.</p>
           </div>
 
           <div className="feature-card">
             <div className="feature-icon" style={{ background: '#f3e8ff', color: '#7e22ce' }}>
-              <Layers size={24} />
+              <ShieldCheck size={24} />
             </div>
-            <h3>Branch-Wise Filters</h3>
-            <p>Find what you need instantly by filtering through branches, semesters, and exam years.</p>
+            <h3>Verified Contributor & Date</h3>
+            <p>Every paper shows the contributor&apos;s Gmail, upload date &amp; time, and branch-wise filters.</p>
           </div>
         </section>
 
@@ -155,14 +210,28 @@ export default function LandingPage({ onOpenAuth }) {
             {branches.map((b) => {
               const IconComponent = b.icon;
               return (
-                <div key={b.code} className="branch-showcase-card">
+                <div
+                  key={b.code}
+                  className="branch-showcase-card branch-showcase-clickable"
+                  onClick={() => handleBranchClick(b.code)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') handleBranchClick(b.code);
+                  }}
+                >
                   <div className="branch-badge-icon" style={{ background: `${b.color}15`, color: b.color }}>
                     <IconComponent size={24} />
                   </div>
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                      <h4 style={{ fontWeight: 800, fontSize: '1rem', color: '#0f172a' }}>{b.code}</h4>
-                      <span style={{ fontSize: '0.75rem', color: '#64748b' }}>• B.Tech</span>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <h4 style={{ fontWeight: 800, fontSize: '1rem', color: '#0f172a' }}>{b.code}</h4>
+                        <span style={{ fontSize: '0.75rem', color: '#64748b' }}>• B.Tech</span>
+                      </div>
+                      <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#2563eb' }}>
+                        View →
+                      </span>
                     </div>
                     <div style={{ fontSize: '0.86rem', fontWeight: 700, color: '#334155', marginBottom: 4 }}>
                       {b.name}
@@ -244,26 +313,36 @@ export default function LandingPage({ onOpenAuth }) {
           </div>
         </section>
 
-        {/* 8. Bottom Login Call to Action Bar */}
+        {/* 8. Bottom Login / Dashboard Call to Action Bar */}
         <section className="landing-login-cta">
           <div className="cta-content">
             <div>
-              <h3>Ready to Ace Your Semester Exams?</h3>
+              <h3>{currentUser ? 'Jump Back Into Your Exam Prep!' : 'Ready to Ace Your Semester Exams?'}</h3>
               <p>
-                Sign in with your Gmail account to view papers across all branches and contribute your own question papers.
+                {currentUser
+                  ? 'Browse all branch question papers, check your uploads, or contribute new papers for your juniors.'
+                  : 'Sign in with your Gmail account to view papers across all branches and contribute your own question papers.'}
               </p>
             </div>
           </div>
 
-          <button className="btn btn-primary cta-btn" onClick={onOpenAuth} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <svg viewBox="0 0 48 48" style={{ width: 20, height: 20 }}>
-              <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-              <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
-              <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
-              <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
-            </svg>
-            <span>Sign in with Google</span>
-          </button>
+          {currentUser ? (
+            <button className="btn btn-primary cta-btn" onClick={handlePrimaryAction} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <BookOpen size={18} />
+              <span>Go to PYQ Dashboard</span>
+              <ArrowRight size={18} />
+            </button>
+          ) : (
+            <button className="btn btn-primary cta-btn" onClick={onOpenAuth} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <svg viewBox="0 0 48 48" style={{ width: 20, height: 20 }}>
+                <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+                <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+                <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+                <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+              </svg>
+              <span>Sign in with Google</span>
+            </button>
+          )}
         </section>
       </div>
     </div>
