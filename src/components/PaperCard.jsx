@@ -73,67 +73,17 @@ export default function PaperCard({
         )}
 
         {/* Uploader & Date Box */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 10,
-            padding: '8px 10px',
-            background: '#f8fafc',
-            border: '1px solid #e2e8f0',
-            borderRadius: 10,
-            marginBottom: 14,
-            marginTop: 6,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
-            <div
-              style={{
-                width: 30,
-                height: 30,
-                borderRadius: '50%',
-                background: 'linear-gradient(135deg, #2563eb, #4f46e5)',
-                color: '#ffffff',
-                fontSize: '0.78rem',
-                fontWeight: 700,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-                boxShadow: '0 2px 6px rgba(37, 99, 235, 0.25)',
-              }}
-            >
+        <div className="card-uploader-bar">
+          <div className="card-uploader-info">
+            <div className="card-uploader-avatar">
               {uploaderInitial}
             </div>
             <div style={{ minWidth: 0, flex: 1 }}>
-              <div
-                style={{
-                  fontSize: '0.8rem',
-                  fontWeight: 700,
-                  color: '#0f172a',
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
-                title={uploaderName}
-              >
+              <div className="card-uploader-name" title={uploaderName}>
                 {uploaderName}
               </div>
               {paper.uploaderEmail && (
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 4,
-                    fontSize: '0.72rem',
-                    color: '#64748b',
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                  }}
-                  title={paper.uploaderEmail}
-                >
+                <div className="card-uploader-email" title={paper.uploaderEmail}>
                   <Mail size={11} style={{ flexShrink: 0, color: '#2563eb' }} />
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {paper.uploaderEmail}
@@ -143,24 +93,8 @@ export default function PaperCard({
             </div>
           </div>
 
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4,
-              fontSize: '0.7rem',
-              fontWeight: 600,
-              color: '#475569',
-              background: '#ffffff',
-              border: '1px solid #e2e8f0',
-              padding: '4px 8px',
-              borderRadius: 999,
-              whiteSpace: 'nowrap',
-              flexShrink: 0,
-            }}
-            title={`Uploaded on ${formattedDate}`}
-          >
-            <Clock size={11} color="#2563eb" />
+          <div className="card-date-pill" title={`Uploaded on ${formattedDate}`}>
+            <Clock size={11} color="#2563eb" style={{ flexShrink: 0 }} />
             <span>{formattedDate}</span>
           </div>
         </div>
