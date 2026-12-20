@@ -45,6 +45,48 @@ export default function PaperViewerModal({ paper, onClose, onDownload }) {
   const handleZoomOut = () => setZoom((prev) => Math.max(prev - 25, 60));
   const handleResetZoom = () => setZoom(100);
 
+  const handleOpenAllInNewTab = () => {
+    const safeTitle = String(paper.subjectName || 'Question Paper')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+    const imagesHtml = imageUrls
+      .map(
+        (url, idx) => `
+        <div class="page">
+          <div class="label">Page ${idx + 1} of ${imageUrls.length}</div>
+          <img src="${url.replace(/"/g, '&quot;')}" alt="${safeTitle} - Page ${idx + 1}" />
+        </div>`
+      )
+      .join('');
+
+    const html = `<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${safeTitle} (${imageUrls.length} Pages)</title>
+  <style>
+    body { margin: 0; padding: 20px 12px; background: #0f172a; color: #e2e8f0; font-family: system-ui, -apple-system, sans-serif; }
+    h1 { text-align: center; font-size: 1.1rem; margin: 0 0 18px; color: #f8fafc; }
+    .container { max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; align-items: center; }
+    .page { width: 100%; text-align: center; }
+    .label { font-size: 0.8rem; font-weight: 600; color: #94a3b8; margin-bottom: 8px; }
+    img { max-width: 100%; height: auto; border-radius: 8px; background: #fff; box-shadow: 0 8px 30px rgba(0,0,0,0.5); }
+  </style>
+</head>
+<body>
+  <h1>${safeTitle}</h1>
+  <div class="container">${imagesHtml}</div>
+</body>
+</html>`;
+
+    const blob = new Blob([html], { type: 'text/html' });
+    const blobUrl = URL.createObjectURL(blob);
+    window.open(blobUrl, '_blank', 'noopener,noreferrer');
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+  };
+
   return (
     <div className="modal-overlay viewer-overlay" onClick={onClose}>
       <div
@@ -268,26 +310,48 @@ export default function PaperViewerModal({ paper, onClose, onDownload }) {
               </button>
             )}
             {fileSource && (
-              <a
-                href={fileSource}
-                target="_blank"
-                rel="noreferrer"
-                style={{
-                  background: 'rgba(255,255,255,0.08)',
-                  color: '#cbd5e1',
-                  border: '1px solid rgba(255,255,255,0.15)',
-                  padding: '5px 10px',
-                  borderRadius: 6,
-                  fontSize: '0.75rem',
-                  textDecoration: 'none',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 4,
-                }}
-              >
-                <span>New Tab</span>
-                <ExternalLink size={12} />
-              </a>
+              imageUrls.length > 1 ? (
+                <button
+                  type="button"
+                  onClick={handleOpenAllInNewTab}
+                  style={{
+                    background: 'rgba(255,255,255,0.08)',
+                    color: '#cbd5e1',
+                    border: '1px solid rgba(255,255,255,0.15)',
+                    padding: '5px 10px',
+                    borderRadius: 6,
+                    fontSize: '0.75rem',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 4,
+                  }}
+                >
+                  <span>New Tab ({imageUrls.length} Pages)</span>
+                  <ExternalLink size={12} />
+                </button>
+              ) : (
+                <a
+                  href={fileSource}
+                  target="_blank"
+                  rel="noreferrer"
+                  style={{
+                    background: 'rgba(255,255,255,0.08)',
+                    color: '#cbd5e1',
+                    border: '1px solid rgba(255,255,255,0.15)',
+                    padding: '5px 10px',
+                    borderRadius: 6,
+                    fontSize: '0.75rem',
+                    textDecoration: 'none',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 4,
+                  }}
+                >
+                  <span>New Tab</span>
+                  <ExternalLink size={12} />
+                </a>
+              )
             )}
           </div>
         </div>
