@@ -107,8 +107,9 @@ export const savePapers = (papers) => {
     const metaOnly = papers.map((p) => {
       // If fileDataUrl is small (<200KB) keep it, otherwise keep metadata only in localStorage
       const isSmall = p.fileDataUrl && p.fileDataUrl.length < 200000;
+      const { fileDataUrls, ...rest } = p;
       return {
-        ...p,
+        ...rest,
         fileDataUrl: isSmall ? p.fileDataUrl : null,
       };
     });
@@ -116,7 +117,7 @@ export const savePapers = (papers) => {
   } catch (e) {
     // If quota exceeded, save minimal meta
     try {
-      const minMeta = papers.map(({ fileDataUrl, ...rest }) => rest);
+      const minMeta = papers.map(({ fileDataUrl, fileDataUrls, ...rest }) => rest);
       localStorage.setItem(STORAGE_KEYS.PAPERS_META, JSON.stringify(minMeta));
     } catch (err) {
       console.warn('LocalStorage full, rely on IndexedDB');

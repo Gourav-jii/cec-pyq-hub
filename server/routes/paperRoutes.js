@@ -66,7 +66,9 @@ router.post('/save-metadata', async (req, res) => {
       examType,
       year,
       fileUrl,
+      fileUrls,
       cloudinaryPublicId,
+      cloudinaryPublicIds,
       fileName,
       fileType,
       fileSize,
@@ -74,12 +76,24 @@ router.post('/save-metadata', async (req, res) => {
       uploaderEmail,
     } = req.body;
 
-    if (!subjectName || !branch || !semester || !year || !fileUrl) {
+    const normalizedUrls = Array.isArray(fileUrls) && fileUrls.length > 0
+      ? fileUrls
+      : fileUrl
+      ? [fileUrl]
+      : [];
+
+    if (!subjectName || !branch || !semester || !year || normalizedUrls.length === 0) {
       return res.status(400).json({
         success: false,
         message: 'Missing required paper fields or fileUrl',
       });
     }
+
+    const normalizedPublicIds = Array.isArray(cloudinaryPublicIds) && cloudinaryPublicIds.length > 0
+      ? cloudinaryPublicIds
+      : cloudinaryPublicId
+      ? [cloudinaryPublicId]
+      : [];
 
     const newPaper = await Paper.create({
       subjectName,
@@ -89,8 +103,10 @@ router.post('/save-metadata', async (req, res) => {
       semester: Number(semester),
       examType: examType || 'external',
       year,
-      fileUrl,
-      cloudinaryPublicId: cloudinaryPublicId || '',
+      fileUrl: normalizedUrls[0],
+      fileUrls: normalizedUrls,
+      cloudinaryPublicId: normalizedPublicIds[0] || '',
+      cloudinaryPublicIds: normalizedPublicIds,
       fileName: fileName || `${subjectName}_${year}.pdf`,
       fileType: fileType || 'application/pdf',
       fileSize: fileSize || 0,
@@ -121,105 +137,131 @@ router.get('/', async (req, res) => {
 });
 
 
-// 2. POST /api/papers/upload - Upload file to Cloudinary & save metadata in MongoDB
-router.post('/upload', upload.single('file'), async (req, res) => {
-  try {
-    const {
-      subjectName,
-      subjectCode,
-      branch,
-      branchName,
-      semester,
-      examType,
-      year,
-      uploaderName,
-      uploaderEmail,
-    } = req.body;
+// 2. POST /api/papers/upload - Upload file(s) to Cloudinary & save metadata in MongoDB
+router.post(
+  '/upload',
+  upload.fields([
+    { name: 'file', maxCount: 1 },
+    { name: 'files', maxCount: 10 },
+  ]),
+  async (req, res) => {
+    try {
+      const {
+        subjectName,
+        subjectCode,
+        branch,
+        branchName,
+        semester,
+        examType,
+        year,
+        uploaderName,
+        uploaderEmail,
+      } = req.body;
 
-    if (!subjectName || !branch || !semester || !year) {
-      return res.status(400).json({
-        success: false,
-        message: 'Subject Name, Branch, Semester, and Year are required fields',
-      });
-    }
-
-    let fileUrl = '';
-    let cloudinaryPublicId = '';
-    let fileName = '';
-    let fileType = 'application/pdf';
-    let fileSize = 0;
-
-    const hasCloudinary = Boolean(
-      process.env.CLOUDINARY_CLOUD_NAME &&
-      process.env.CLOUDINARY_API_KEY &&
-      process.env.CLOUDINARY_API_SECRET
-    );
-
-    if (req.file) {
-      fileName = req.file.originalname;
-      fileType = req.file.mimetype;
-      fileSize = req.file.size;
-
-      if (hasCloudinary) {
-        // Upload file buffer directly to Cloudinary
-        const cloudinaryResult = await uploadStreamToCloudinary(req.file.buffer, fileName);
-        fileUrl = cloudinaryResult.secure_url;
-        cloudinaryPublicId = cloudinaryResult.public_id;
-      } else {
-        // Store directly in MongoDB until Cloudinary credentials are provided
-        fileUrl = `data:${fileType};base64,${req.file.buffer.toString('base64')}`;
-      }
-    } else if (req.body.fileDataUrl) {
-      if (hasCloudinary) {
-        const uploadRes = await cloudinary.uploader.upload(req.body.fileDataUrl, {
-          folder: 'cec_pyq_hub',
-          resource_type: 'auto',
+      if (!subjectName || !branch || !semester || !year) {
+        return res.status(400).json({
+          success: false,
+          message: 'Subject Name, Branch, Semester, and Year are required fields',
         });
-        fileUrl = uploadRes.secure_url;
-        cloudinaryPublicId = uploadRes.public_id;
-      } else {
-        fileUrl = req.body.fileDataUrl;
       }
-      fileName = req.body.fileName || `${subjectName.replace(/\s+/g, '_')}_${year}.pdf`;
-      fileType = req.body.fileType || 'application/pdf';
-    } else {
-      return res.status(400).json({
+
+      const uploadedUrls = [];
+      const uploadedPublicIds = [];
+      let fileName = '';
+      let fileType = 'application/pdf';
+      let fileSize = 0;
+
+      const hasCloudinary = Boolean(
+        process.env.CLOUDINARY_CLOUD_NAME &&
+        process.env.CLOUDINARY_API_KEY &&
+        process.env.CLOUDINARY_API_SECRET
+      );
+
+      const reqFiles = [
+        ...(req.files?.files || []),
+        ...(req.files?.file || []),
+      ];
+
+      if (reqFiles.length > 0) {
+        fileName = reqFiles[0].originalname;
+        fileType = reqFiles[0].mimetype;
+        fileSize = reqFiles.reduce((sum, f) => sum + f.size, 0);
+
+        for (const f of reqFiles) {
+          if (hasCloudinary) {
+            const cloudinaryResult = await uploadStreamToCloudinary(f.buffer, f.originalname);
+            uploadedUrls.push(cloudinaryResult.secure_url);
+            uploadedPublicIds.push(cloudinaryResult.public_id);
+          } else {
+            uploadedUrls.push(`data:${f.mimetype};base64,${f.buffer.toString('base64')}`);
+          }
+        }
+      } else if (req.body.fileDataUrls || req.body.fileDataUrl) {
+        let dataUrls = [];
+        if (req.body.fileDataUrls) {
+          dataUrls = Array.isArray(req.body.fileDataUrls)
+            ? req.body.fileDataUrls
+            : JSON.parse(req.body.fileDataUrls);
+        } else if (req.body.fileDataUrl) {
+          dataUrls = [req.body.fileDataUrl];
+        }
+
+        for (const dataUrl of dataUrls) {
+          if (hasCloudinary) {
+            const uploadRes = await cloudinary.uploader.upload(dataUrl, {
+              folder: 'cec_pyq_hub',
+              resource_type: 'auto',
+            });
+            uploadedUrls.push(uploadRes.secure_url);
+            uploadedPublicIds.push(uploadRes.public_id);
+          } else {
+            uploadedUrls.push(dataUrl);
+          }
+        }
+
+        fileName = req.body.fileName || `${subjectName.replace(/\s+/g, '_')}_${year}.pdf`;
+        fileType = req.body.fileType || 'application/pdf';
+      } else {
+        return res.status(400).json({
+          success: false,
+          message: 'PDF or Image file is required for question paper upload',
+        });
+      }
+
+      // Save paper metadata to MongoDB
+      const newPaper = await Paper.create({
+        subjectName,
+        subjectCode: subjectCode || '',
+        branch,
+        branchName: branchName || branch.toUpperCase(),
+        semester: Number(semester),
+        examType: examType || 'external',
+        year,
+        fileUrl: uploadedUrls[0],
+        fileUrls: uploadedUrls,
+        cloudinaryPublicId: uploadedPublicIds[0] || '',
+        cloudinaryPublicIds: uploadedPublicIds,
+        fileName,
+        fileType,
+        fileSize,
+        uploaderName: uploaderName || 'CEC Student',
+        uploaderEmail: uploaderEmail || '',
+      });
+
+      res.status(201).json({
+        success: true,
+        message: 'Paper uploaded to Cloudinary & saved in MongoDB successfully!',
+        paper: newPaper,
+      });
+    } catch (error) {
+      console.error('Error uploading paper:', error);
+      res.status(500).json({
         success: false,
-        message: 'PDF or Image file is required for question paper upload',
+        message: error.message || 'Failed to upload paper to Cloudinary/MongoDB',
       });
     }
-
-    // Save paper metadata to MongoDB
-    const newPaper = await Paper.create({
-      subjectName,
-      subjectCode: subjectCode || '',
-      branch,
-      branchName: branchName || branch.toUpperCase(),
-      semester: Number(semester),
-      examType: examType || 'external',
-      year,
-      fileUrl,
-      cloudinaryPublicId,
-      fileName,
-      fileType,
-      fileSize,
-      uploaderName: uploaderName || 'CEC Student',
-      uploaderEmail: uploaderEmail || '',
-    });
-
-    res.status(201).json({
-      success: true,
-      message: 'Paper uploaded to Cloudinary & saved in MongoDB successfully!',
-      paper: newPaper,
-    });
-  } catch (error) {
-    console.error('Error uploading paper:', error);
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Failed to upload paper to Cloudinary/MongoDB',
-    });
   }
-});
+);
 
 // 3. DELETE /api/papers/:id - Delete paper from MongoDB & Cloudinary
 router.delete('/:id', async (req, res) => {
@@ -229,10 +271,16 @@ router.delete('/:id', async (req, res) => {
       return res.status(404).json({ success: false, message: 'Question paper not found' });
     }
 
-    // Remove from Cloudinary if public ID exists
-    if (paper.cloudinaryPublicId) {
+    // Remove from Cloudinary if public IDs exist
+    const publicIds = Array.from(
+      new Set([
+        ...(Array.isArray(paper.cloudinaryPublicIds) ? paper.cloudinaryPublicIds : []),
+        ...(paper.cloudinaryPublicId ? [paper.cloudinaryPublicId] : []),
+      ])
+    );
+    for (const pubId of publicIds) {
       try {
-        await cloudinary.uploader.destroy(paper.cloudinaryPublicId);
+        await cloudinary.uploader.destroy(pubId);
       } catch (cErr) {
         console.warn('Cloudinary destroy error (non-fatal):', cErr.message);
       }
@@ -254,11 +302,20 @@ router.get('/:id/download', async (req, res) => {
       return res.status(404).json({ success: false, message: 'Question paper not found' });
     }
 
-    const safeFilename = (paper.fileName || `${paper.subjectName}_${paper.year}.pdf`).replace(/[^a-zA-Z0-9._-]/g, '_');
+    const pageIndex = Math.max(0, Number(req.query.page) || 0);
+    const targetUrl =
+      (Array.isArray(paper.fileUrls) && paper.fileUrls[pageIndex]) ||
+      paper.fileUrl;
+
+    const baseSafeFilename = (paper.fileName || `${paper.subjectName}_${paper.year}.pdf`).replace(/[^a-zA-Z0-9._-]/g, '_');
+    const safeFilename =
+      pageIndex > 0
+        ? baseSafeFilename.replace(/(\.[^.]+)?$/, `_page${pageIndex + 1}$1`)
+        : baseSafeFilename;
 
     // Case 1: Base64 data URL
-    if (paper.fileUrl && paper.fileUrl.startsWith('data:')) {
-      const matches = paper.fileUrl.match(/^data:([A-Za-z-+\/]+);base64,(.+)$/);
+    if (targetUrl && targetUrl.startsWith('data:')) {
+      const matches = targetUrl.match(/^data:([A-Za-z-+\/]+);base64,(.+)$/);
       if (matches && matches.length === 3) {
         const buffer = Buffer.from(matches[2], 'base64');
         res.setHeader('Content-Type', matches[1]);
@@ -268,12 +325,12 @@ router.get('/:id/download', async (req, res) => {
     }
 
     // Case 2: Remote / Cloudinary URL
-    if (paper.fileUrl) {
-      let fileRes = await fetch(paper.fileUrl);
+    if (targetUrl) {
+      let fileRes = await fetch(targetUrl);
 
       // If Cloudinary 401s (restricted delivery for raw PDF), fallback to rendered PNG
-      if (!fileRes.ok && paper.fileUrl.match(/\.pdf$/i)) {
-        const pngUrl = paper.fileUrl.replace(/\.pdf$/i, '.png');
+      if (!fileRes.ok && targetUrl.match(/\.pdf$/i)) {
+        const pngUrl = targetUrl.replace(/\.pdf$/i, '.png');
         fileRes = await fetch(pngUrl);
         if (fileRes.ok) {
           const arrayBuffer = await fileRes.arrayBuffer();

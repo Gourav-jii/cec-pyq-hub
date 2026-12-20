@@ -83,11 +83,15 @@ export default function App() {
   };
 
   // Handle Upload (Uploads to Cloudinary & saves to MongoDB Atlas)
-  const handleUploadSuccess = async (newPaper, selectedFile) => {
+  const handleUploadSuccess = async (newPaper, selectedFiles) => {
     setIsUploadOpen(false);
-    showToast(`Uploading "${newPaper.subjectName}" to cloud...`, 'info');
+    const fileCount = Array.isArray(selectedFiles) ? selectedFiles.length : selectedFiles ? 1 : 0;
+    showToast(
+      `Uploading "${newPaper.subjectName}"${fileCount > 1 ? ` (${fileCount} pages)` : ''} to cloud...`,
+      'info'
+    );
 
-    const result = await uploadPaperToServer(newPaper, selectedFile);
+    const result = await uploadPaperToServer(newPaper, selectedFiles);
     if (result && result.cloud) {
       const refreshed = await fetchAllPapers();
       if (Array.isArray(refreshed) && refreshed.length > 0) {
@@ -123,22 +127,66 @@ export default function App() {
   const handleDownloadPaper = async (paper) => {
     showToast(`Downloading "${paper.subjectName}"...`, 'download');
     const fileName = paper.fileName || `${paper.subjectName.replace(/\s+/g, '_')}_${paper.year}.pdf`;
+    const paperId = paper.id || paper._id;
+
+    const triggerBlobDownload = (blob, name) => {
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = name;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(url);
+    };
+
+    const multiUrls =
+      Array.isArray(paper.fileUrls) && paper.fileUrls.length > 1
+        ? paper.fileUrls
+        : Array.isArray(paper.fileDataUrls) && paper.fileDataUrls.length > 1
+        ? paper.fileDataUrls
+        : null;
+
+    if (multiUrls) {
+      let downloadedAny = false;
+      for (let i = 0; i < multiUrls.length; i++) {
+        const pageName = fileName.replace(/(\.[^.]+)?$/, `_page${i + 1}$1`);
+        if (paperId) {
+          try {
+            const res = await fetch(`/api/papers/${paperId}/download?page=${i}`);
+            if (res.ok) {
+              triggerBlobDownload(await res.blob(), pageName);
+              downloadedAny = true;
+              continue;
+            }
+          } catch (err) {
+            console.warn(`Backend download page ${i + 1} error:`, err.message);
+          }
+        }
+        try {
+          const res = await fetch(multiUrls[i]);
+          if (res.ok) {
+            triggerBlobDownload(await res.blob(), pageName);
+            downloadedAny = true;
+          }
+        } catch (e) {
+          window.open(multiUrls[i], '_blank');
+          downloadedAny = true;
+        }
+      }
+      if (downloadedAny) {
+        showToast(`"${paper.subjectName}" (${multiUrls.length} pages) downloaded!`, 'success');
+        return;
+      }
+    }
 
     // Strategy 1: Use backend download proxy (guaranteed download headers)
-    const paperId = paper.id || paper._id;
     if (paperId) {
       try {
         const res = await fetch(`/api/papers/${paperId}/download`);
         if (res.ok) {
           const blob = await res.blob();
-          const url = window.URL.createObjectURL(blob);
-          const link = document.createElement('a');
-          link.href = url;
-          link.download = fileName;
-          document.body.appendChild(link);
-          link.click();
-          document.body.removeChild(link);
-          window.URL.revokeObjectURL(url);
+          triggerBlobDownload(blob, fileName);
           showToast(`"${paper.subjectName}" downloaded successfully!`, 'success');
           return;
         }

@@ -9,6 +9,15 @@ export default function PaperViewerModal({ paper, onClose, onDownload }) {
   const [imgLoadError, setImgLoadError] = useState(false);
 
   const fileSource = paper.fileUrl || paper.fileDataUrl || '';
+  const allSources =
+    Array.isArray(paper.fileUrls) && paper.fileUrls.length > 0
+      ? paper.fileUrls
+      : Array.isArray(paper.fileDataUrls) && paper.fileDataUrls.length > 0
+      ? paper.fileDataUrls
+      : fileSource
+      ? [fileSource]
+      : [];
+
   const isCloudinary = fileSource.includes('cloudinary.com');
   const isPdf =
     paper.fileType === 'application/pdf' ||
@@ -20,8 +29,17 @@ export default function PaperViewerModal({ paper, onClose, onDownload }) {
     ? fileSource.replace(/\.pdf(\?.*)?$/i, '.png')
     : null;
 
+  const isImageUrl = (url) =>
+    paper.fileType?.includes('image') ||
+    Boolean(url.match(/\.(jpg|jpeg|png|webp|gif)(\?.*)?$/i)) ||
+    url.startsWith('data:image/');
+
+  const imageUrls = cloudinaryPngUrl
+    ? [cloudinaryPngUrl]
+    : allSources.filter(isImageUrl);
+
   // Determine primary preview URL
-  const previewImageUrl = cloudinaryPngUrl || (paper.fileType?.includes('image') || fileSource.match(/\.(jpg|jpeg|png|webp)/i) ? fileSource : null);
+  const previewImageUrl = imageUrls[0] || null;
 
   const handleZoomIn = () => setZoom((prev) => Math.min(prev + 25, 200));
   const handleZoomOut = () => setZoom((prev) => Math.max(prev - 25, 60));
@@ -41,6 +59,15 @@ export default function PaperViewerModal({ paper, onClose, onDownload }) {
             </h3>
             <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {paper.branchName || paper.branch?.toUpperCase()} • Sem {paper.semester} • {paper.examType === 'internal-1' ? 'Internal 1' : paper.examType === 'internal-2' ? 'Internal 2' : 'External'} • {paper.year}
+            </div>
+            <div style={{ fontSize: '0.73rem', color: '#475569', marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              Uploaded by <strong>{paper.uploaderName || 'CEC Student'}</strong>
+              {paper.uploaderEmail ? ` (${paper.uploaderEmail})` : ''}
+              {paper.createdAt
+                ? ` • ${new Date(paper.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`
+                : paper.uploadedAt
+                ? ` • ${paper.uploadedAt}`
+                : ''}
             </div>
           </div>
 
@@ -78,26 +105,37 @@ export default function PaperViewerModal({ paper, onClose, onDownload }) {
 
         {/* Modal Body */}
         <div className="paper-viewer-body">
-          {previewImageUrl && !useIframe && !imgLoadError ? (
-            <div style={{ width: '100%', textAlign: 'center', margin: 'auto 0' }}>
-              <img
-                src={previewImageUrl}
-                alt={paper.subjectName}
-                className="paper-viewer-doc-img"
-                onError={() => {
-                  setImgLoadError(true);
-                  setUseIframe(true);
-                }}
-                style={{
-                  maxWidth: `${zoom}%`,
-                  width: zoom === 100 ? '100%' : 'auto',
-                  borderRadius: 8,
-                  boxShadow: '0 8px 30px rgba(0,0,0,0.6)',
-                  background: 'white',
-                  display: 'inline-block',
-                  transition: 'max-width 0.15s ease',
-                }}
-              />
+          {imageUrls.length > 0 && !useIframe && !imgLoadError ? (
+            <div style={{ width: '100%', textAlign: 'center', margin: 'auto 0', display: 'flex', flexDirection: 'column', gap: 16, alignItems: 'center' }}>
+              {imageUrls.map((imgSrc, idx) => (
+                <div key={idx} style={{ width: '100%' }}>
+                  {imageUrls.length > 1 && (
+                    <div style={{ fontSize: '0.76rem', fontWeight: 600, color: '#cbd5e1', marginBottom: 6 }}>
+                      Page {idx + 1} of {imageUrls.length}
+                    </div>
+                  )}
+                  <img
+                    src={imgSrc}
+                    alt={`${paper.subjectName}${imageUrls.length > 1 ? ` - Page ${idx + 1}` : ''}`}
+                    className="paper-viewer-doc-img"
+                    onError={() => {
+                      if (idx === 0) {
+                        setImgLoadError(true);
+                        setUseIframe(true);
+                      }
+                    }}
+                    style={{
+                      maxWidth: `${zoom}%`,
+                      width: zoom === 100 ? '100%' : 'auto',
+                      borderRadius: 8,
+                      boxShadow: '0 8px 30px rgba(0,0,0,0.6)',
+                      background: 'white',
+                      display: 'inline-block',
+                      transition: 'max-width 0.15s ease',
+                    }}
+                  />
+                </div>
+              ))}
             </div>
           ) : fileSource ? (
             <div style={{ width: '100%', height: '100%', minHeight: 480, display: 'flex', flexDirection: 'column' }}>

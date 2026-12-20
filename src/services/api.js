@@ -29,13 +29,27 @@ export async function fetchAllPapers() {
 }
 
 // Upload paper (Direct to Cloudinary to bypass Vercel 4.5MB limit, then save metadata in MongoDB)
-export async function uploadPaperToServer(paperData, file) {
+export async function uploadPaperToServer(paperData, filesOrFile) {
   try {
-    let fileUrl = '';
-    let cloudinaryPublicId = '';
-    let fileName = file?.name || paperData.fileName || `${paperData.subjectName}_${paperData.year}.pdf`;
-    let fileType = file?.type || paperData.fileType || 'application/pdf';
-    let fileSize = file?.size || 0;
+    const fileList = Array.isArray(filesOrFile)
+      ? filesOrFile.filter(Boolean)
+      : filesOrFile
+      ? [filesOrFile]
+      : [];
+
+    const dataUrlsFallback = Array.isArray(paperData.fileDataUrls) && paperData.fileDataUrls.length > 0
+      ? paperData.fileDataUrls.filter(Boolean)
+      : paperData.fileDataUrl
+      ? [paperData.fileDataUrl]
+      : [];
+
+    const uploadTargets = fileList.length > 0 ? fileList : dataUrlsFallback;
+
+    let fileUrls = [];
+    let cloudinaryPublicIds = [];
+    let fileName = fileList[0]?.name || paperData.fileName || `${paperData.subjectName}_${paperData.year}.pdf`;
+    let fileType = fileList[0]?.type || paperData.fileType || 'application/pdf';
+    let fileSize = fileList.reduce((sum, f) => sum + (f.size || 0), 0);
 
     // Step 1: Direct Cloudinary Signed Upload (bypasses Vercel 4.5MB limit entirely)
     try {
@@ -43,30 +57,42 @@ export async function uploadPaperToServer(paperData, file) {
       if (signRes.ok) {
         const signData = await signRes.json();
         if (signData.success && signData.signature) {
-          const cldFormData = new FormData();
-          cldFormData.append('file', file || paperData.fileDataUrl);
-          cldFormData.append('api_key', signData.apiKey);
-          cldFormData.append('timestamp', signData.timestamp);
-          cldFormData.append('signature', signData.signature);
-          cldFormData.append('folder', signData.folder);
+          const results = await Promise.all(
+            uploadTargets.map(async (target) => {
+              const cldFormData = new FormData();
+              cldFormData.append('file', target);
+              cldFormData.append('api_key', signData.apiKey);
+              cldFormData.append('timestamp', signData.timestamp);
+              cldFormData.append('signature', signData.signature);
+              cldFormData.append('folder', signData.folder);
 
-          const cldUploadRes = await fetch(
-            `https://api.cloudinary.com/v1_1/${signData.cloudName}/auto/upload`,
-            {
-              method: 'POST',
-              body: cldFormData,
-            }
+              const cldUploadRes = await fetch(
+                `https://api.cloudinary.com/v1_1/${signData.cloudName}/auto/upload`,
+                {
+                  method: 'POST',
+                  body: cldFormData,
+                }
+              );
+
+              if (cldUploadRes.ok) {
+                const cldJson = await cldUploadRes.json();
+                return {
+                  secureUrl: cldJson.secure_url,
+                  publicId: cldJson.public_id,
+                  format: cldJson.format,
+                };
+              } else {
+                const cldErr = await cldUploadRes.json().catch(() => ({}));
+                const errMsg = cldErr.error?.message || `Cloudinary upload failed (${cldUploadRes.status})`;
+                throw new Error(errMsg);
+              }
+            })
           );
 
-          if (cldUploadRes.ok) {
-            const cldJson = await cldUploadRes.json();
-            fileUrl = cldJson.secure_url;
-            cloudinaryPublicId = cldJson.public_id;
-            fileType = cldJson.format ? `application/${cldJson.format}` : fileType;
-          } else {
-            const cldErr = await cldUploadRes.json().catch(() => ({}));
-            const errMsg = cldErr.error?.message || `Cloudinary upload failed (${cldUploadRes.status})`;
-            throw new Error(errMsg);
+          fileUrls = results.map((r) => r.secureUrl);
+          cloudinaryPublicIds = results.map((r) => r.publicId);
+          if (results[0]?.format && !fileType.startsWith('image/')) {
+            fileType = `application/${results[0].format}`;
           }
         } else {
           throw new Error('Could not get upload signature from server');
@@ -85,14 +111,16 @@ export async function uploadPaperToServer(paperData, file) {
     }
 
     // Step 2: If Direct Upload Succeeded, save metadata JSON to MongoDB Atlas
-    if (fileUrl) {
+    if (fileUrls.length > 0) {
       const metaRes = await fetch(`${API_BASE}/save-metadata`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...paperData,
-          fileUrl,
-          cloudinaryPublicId,
+          fileUrl: fileUrls[0],
+          fileUrls,
+          cloudinaryPublicId: cloudinaryPublicIds[0] || '',
+          cloudinaryPublicIds,
           fileName,
           fileType,
           fileSize,
@@ -119,10 +147,12 @@ export async function uploadPaperToServer(paperData, file) {
     formData.append('uploaderName', paperData.uploaderName);
     formData.append('uploaderEmail', paperData.uploaderEmail);
 
-    if (file) {
-      formData.append('file', file);
-    } else if (paperData.fileDataUrl) {
-      formData.append('fileDataUrl', paperData.fileDataUrl);
+    if (fileList.length > 0) {
+      for (const f of fileList) {
+        formData.append('files', f);
+      }
+    } else if (dataUrlsFallback.length > 0) {
+      formData.append('fileDataUrls', JSON.stringify(dataUrlsFallback));
       formData.append('fileName', fileName);
       formData.append('fileType', fileType);
     }

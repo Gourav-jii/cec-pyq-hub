@@ -40,9 +40,17 @@ const paperSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    fileUrls: {
+      type: [String],
+      default: [],
+    },
     cloudinaryPublicId: {
       type: String,
       default: '',
+    },
+    cloudinaryPublicIds: {
+      type: [String],
+      default: [],
     },
     fileName: {
       type: String,
